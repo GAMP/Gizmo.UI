@@ -265,6 +265,39 @@ namespace Gizmo.UI.View.Services
             Changed?.Invoke(this, new() { Type = modificationType });
 
         /// <summary>
+        /// Replaces the cache with <paramref name="data"/> and then raises <see cref="Changed"/>.
+        /// </summary>
+        /// <remarks>
+        /// The event is raised after the lock is released, so a subscriber can read the new states immediately.
+        /// </remarks>
+        protected async ValueTask ReplaceInitializedDataAsync(IDictionary<TKey, TViewState> data, CancellationToken cancellationToken = default)
+        {
+            await _initializeLock.WaitAsync(cancellationToken);
+
+            try
+            {
+                _cache.Clear();
+
+                foreach (var item in data)
+                    _cache.TryAdd(item.Key, item.Value);
+
+                _dataInitialized = true;
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError(exception, "Data replace initialization failed.");
+                _dataInitialized = false;
+                throw;
+            }
+            finally
+            {
+                _initializeLock.Release();
+            }
+
+            RaiseChanged(LookupServiceChangeType.Initialized);
+        }
+
+        /// <summary>
         /// Resets initialization.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token.</param>
